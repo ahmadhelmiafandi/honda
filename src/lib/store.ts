@@ -1,29 +1,70 @@
+import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 
-export async function getSettings() {
-    return await prisma.setting.findMany();
+const TRANSIENT_ERROR_CODES = new Set(["P1001", "P1002", "P1008", "P1017"]);
+
+function isTransientDbError(error: unknown): boolean {
+    if (!error || typeof error !== "object") return false;
+    const err = error as { code?: string; name?: string; message?: string };
+    if (err.code && TRANSIENT_ERROR_CODES.has(err.code)) return true;
+    if (err.name === "PrismaClientInitializationError") return true;
+    const msg = err.message || "";
+    return (
+        msg.includes("Can't reach database server") ||
+        msg.includes("Connection terminated") ||
+        msg.includes("ECONNRESET") ||
+        msg.includes("ETIMEDOUT")
+    );
 }
+
+/** Retries transient Neon cold-start or pooler connection errors before failing. */
+async function withRetry<T>(fn: () => Promise<T>, retries = 2, delayMs = 800): Promise<T> {
+    let lastError: unknown;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+        try {
+            return await fn();
+        } catch (error) {
+            lastError = error;
+            if (attempt < retries && isTransientDbError(error)) {
+                await new Promise((resolve) => setTimeout(resolve, delayMs * (attempt + 1)));
+                continue;
+            }
+            throw error;
+        }
+    }
+    throw lastError;
+}
+
+export const getSettings = cache(async () => {
+    return await withRetry(() => prisma.setting.findMany());
+});
 
 // Cars
-export async function getCars() {
-    return await prisma.car.findMany({
-        orderBy: { createdAt: 'desc' },
-        include: { variants: true }
-    });
-}
+export const getCars = cache(async () => {
+    return await withRetry(() =>
+        prisma.car.findMany({
+            orderBy: { createdAt: 'desc' },
+            include: { variants: true }
+        })
+    );
+});
 
-export async function getCarBySlug(slug: string) {
-    return await prisma.car.findUnique({
-        where: { slug },
-        include: { variants: true }
-    });
-}
+export const getCarBySlug = cache(async (slug: string) => {
+    return await withRetry(() =>
+        prisma.car.findUnique({
+            where: { slug },
+            include: { variants: true }
+        })
+    );
+});
 
 export async function getCarById(id: string) {
-    return await prisma.car.findUnique({
-        where: { id },
-        include: { variants: true }
-    });
+    return await withRetry(() =>
+        prisma.car.findUnique({
+            where: { id },
+            include: { variants: true }
+        })
+    );
 }
 
 export async function addCar(data: any) {
@@ -106,17 +147,21 @@ export async function deleteCar(id: string) {
 }
 
 // Testimonials
-export async function getTestimonials() {
-    return await prisma.testimonial.findMany({
-        where: { isActive: true },
-        orderBy: { createdAt: 'desc' }
-    });
-}
+export const getTestimonials = cache(async () => {
+    return await withRetry(() =>
+        prisma.testimonial.findMany({
+            where: { isActive: true },
+            orderBy: { createdAt: 'desc' }
+        })
+    );
+});
 
 export async function getAllTestimonials() {
-    return await prisma.testimonial.findMany({
-        orderBy: { createdAt: 'desc' }
-    });
+    return await withRetry(() =>
+        prisma.testimonial.findMany({
+            orderBy: { createdAt: 'desc' }
+        })
+    );
 }
 
 export async function addTestimonial(data: any) {
@@ -139,17 +184,21 @@ export async function deleteTestimonial(id: string) {
 }
 
 // Promotions
-export async function getPromotions() {
-    return await prisma.promotion.findMany({
-        where: { isActive: true },
-        orderBy: { createdAt: 'desc' }
-    });
-}
+export const getPromotions = cache(async () => {
+    return await withRetry(() =>
+        prisma.promotion.findMany({
+            where: { isActive: true },
+            orderBy: { createdAt: 'desc' }
+        })
+    );
+});
 
 export async function getAllPromotions() {
-    return await prisma.promotion.findMany({
-        orderBy: { createdAt: 'desc' }
-    });
+    return await withRetry(() =>
+        prisma.promotion.findMany({
+            orderBy: { createdAt: 'desc' }
+        })
+    );
 }
 
 export async function addPromotion(data: any) {

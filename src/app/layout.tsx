@@ -16,8 +16,17 @@ const montserrat = Montserrat({
   weight: ["700", "800"],
 });
 
+async function getSettingsSafe() {
+  try {
+    return await getSettings();
+  } catch (error) {
+    console.error("[RootLayout] Failed to load settings from database, using defaults:", error);
+    return [];
+  }
+}
+
 export async function generateMetadata(): Promise<Metadata> {
-  const settings = await getSettings();
+  const settings = await getSettingsSafe();
   const s = settings.reduce((acc, curr) => {
     acc[curr.key] = curr.value;
     return acc;
@@ -93,7 +102,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const settings = await getSettings();
+  const settings = await getSettingsSafe();
   const settingsObj = settings.reduce((acc, curr) => {
     acc[curr.key] = curr.value;
     return acc;
@@ -170,7 +179,7 @@ export default async function RootLayout({
   };
 
   return (
-    <html lang="id" className="scroll-smooth">
+    <html lang="id" className="scroll-smooth" suppressHydrationWarning>
       <head>
         <script
           type="application/ld+json"
@@ -181,7 +190,10 @@ export default async function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdFAQ) }}
         />
       </head>
-      <body className={`${inter.variable} ${montserrat.variable} antialiased min-h-screen selection:bg-red-600 selection:text-white`}>
+      <body
+        className={`${inter.variable} ${montserrat.variable} antialiased min-h-screen selection:bg-red-600 selection:text-white`}
+        suppressHydrationWarning
+      >
         <ConditionalLayout settings={settingsObj}>
           {children}
         </ConditionalLayout>
